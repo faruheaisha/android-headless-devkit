@@ -4,6 +4,26 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.5.1] - 2026-09-30
+
+一次真实装机中撞上**上游工具行为变更**：新版 cmdline-tools（build 16111833）的
+`sdkmanager.bat` 已退化成壳，分号包名会被拆散后转交新 Android CLI，导致
+`platforms;android-35` 这类多段包全部装不上（连发 8 条 `Package ... not found`，
+而 `platform-tools`、`emulator` 因是单段名侥幸成功）。
+
+### Fixed
+
+- `references/01-environment-setup.md` §6.2：改写为「两代 cmdline-tools 的正确调法」——
+  新版判据（`sdk list --all` 的包 ID 是斜杠形式）、报错原文、斜杠路径解法、
+  解析粒度辨析（含「not found 退出码仍为 0」的告诫）
+- `references/01-environment-setup.md` §6.3：安装命令改为直调 `android.exe` + 斜杠包名；
+  补下载量参考（`emulator` 441.9MB、系统镜像 r17 1.71GB）
+- `references/06-pitfall-index.md`：新增 **A13**；A6 补新版分流提示；关键词索引同步
+
+### Changed
+
+- `SKILL.md`：metadata 版本升至 1.5.1（last_updated 2026-09-30）
+
 ## [1.5.0] - 2026-09-18
 
 来自一次真实 Android 应用的运行期回归：相机入口强退、裁剪框缩小后拖动失效、DOCX

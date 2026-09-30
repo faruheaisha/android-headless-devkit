@@ -227,21 +227,78 @@ C: 仅剩 4.4GB  →  页面文件无法自动扩容  →  提交上限被卡死
 > ⚠️ **这意味着代用户接受了 Google 的 Android SDK 许可条款。**
 > 这是自动化 SDK 安装的标准做法，但既然是以用户名义接受，**应当明确告知用户**。
 
-### 6.2 PowerShell 管道给 `.bat` 的 stdin 无效
+### 6.2 `.bat` 壳不可靠：两代 cmdline-tools 的正确调法
 
-`sdkmanager.bat` 收不到管道输入。绕过 `.bat`，直接调 Java 入口：
+`sdkmanager.bat` 收不到管道输入，**不是**可自动化的入口；而且它内部实现有两代，
+判据与解法都不同：
+
+**老版（Java 实现）**：绕过 `.bat`，直接调 Java 入口：
 
 ```powershell
 java -classpath "$sdk\cmdline-tools\latest\lib\sdkmanager-classpath.jar" `
      com.android.sdklib.tool.sdkmanager.SdkManagerCli <参数>
 ```
 
+**新版（build 16111833 实测）**：`sdkmanager.bat` 只是个壳 —— 先打印弃用警告、
+下载/更新 "Android CLI"（自更新到 `C:\Users\<user>\.android\bin\android-cli.exe`），
+再把参数转交 `cmdline-tools\latest\bin\android.exe`。转交时把**分号包名按分号拆成了
+空格**，于是所有多段包名全部失败，实测输出原文：
+
+```
+Package platforms not found.
+Package android-35 not found.
+Package build-tools not found.
+Package 35.0.0 not found.
+Package system-images not found.
+Package android-33 not found.
+Package google_apis not found.
+Package x86_64 not found.
+```
+
+只有 `platform-tools`、`emulator` 这类**单段包名**能侥幸装上 —— 分号语法在新版上作废。
+
+**判据**：新版的包 ID 是**斜杠路径**，`sdk list --all` 输出的就是这种写法：
+
+| 旧写法（分号，老版） | 新写法（斜杠，新版） |
+|---|---|
+| `platforms;android-35` | `platforms/android-35` |
+| `build-tools;35.0.0` | `build-tools/35.0.0` |
+| `system-images;android-33;google_apis;x86_64` | `system-images/android-33/google_apis/x86_64` |
+
+**解法：绕过 `.bat`，直接调 `android.exe`，包名写斜杠形式**：
+
+```powershell
+& "$sdk\cmdline-tools\latest\bin\android.exe" --sdk="$sdk" sdk install `
+    platforms/android-35 build-tools/35.0.0 "system-images/android-33/google_apis/x86_64"
+```
+
+解析粒度实测（探针目录、故意用不存在的版本号，观察报错条数）：
+
+```
+sdk install platforms/android-999  →  Package platforms/android-999 not found.   ← 整条当一个包名
+sdk install platforms android-999  →  Package platforms not found.
+                                        Package android-999 not found.           ← 被当成了两个包名
+```
+
+> ⚠️ **"not found" 时退出码仍是 0** —— 脚本判断安装结果必须读输出文本
+> （如检索 `not found`），不能只看退出码。
+
 ### 6.3 需要装的组件
 
 ```powershell
+# 新版 cmdline-tools（build 16111833+）：直调 android.exe + 斜杠包名
+& "$sdk\cmdline-tools\latest\bin\android.exe" --sdk="$sdk" sdk install `
+    platform-tools platforms/android-35 build-tools/35.0.0 `
+    emulator "system-images/android-33/google_apis/x86_64"
+
+# 老版 cmdline-tools（Java）：sdkmanager + 分号包名（在新版上会失败，见 §6.2）
 sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" `
            "emulator" "system-images;android-33;google_apis;x86_64"
 ```
+
+> 下载量参考（实测/官方索引）：`platform-tools` 8.0MB、`emulator` 441.9MB、
+> 系统镜像（`x86_64-33_r17`）1.71GB —— 直连 `dl.google.com` 速度波动大
+> （实测 0.26–0.5MB/s），要预留时间。
 
 > **为什么测的是 android-33 而不是 35**：模拟器镜像选低一档更稳、占用更小；
 > 编译用 compileSdk 35，运行在 API 33 上即可（minSdk 29）。

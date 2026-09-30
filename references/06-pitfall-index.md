@@ -14,13 +14,14 @@
 | A3 | Gradle **无法下载任何依赖**，报错不指向代理 | 残留的**一次性会话代理**已失效 | 构建前清空：`$env:HTTP_PROXY=""; $env:HTTPS_PROXY=""; $env:http_proxy=""; $env:https_proxy=""` |
 | A4 | `Invoke-WebRequest` 对 `dl.google.com` 报 **SSL 信任错误** | 该站对 IWR 的 TLS 握手异常 | **一律用 `curl.exe`** 下载 |
 | A5 | `sdkmanager --licenses` **卡住不动** | 无 TTY，读不到交互输入 | 直接**写许可哈希文件**到 `sdk/licenses/`（哈希值见 [01](01-environment-setup.md) §6.1） |
-| A6 | PowerShell 管道给 `.bat` 的 stdin 无效 | `.bat` 包装层问题 | 绕过 `.bat`，直接 `java -classpath ...\sdkmanager-classpath.jar com.android.sdklib.tool.sdkmanager.SdkManagerCli` |
+| A6 | PowerShell 管道给 `.bat` 的 stdin 无效 | `.bat` 包装层问题 | 绕过 `.bat` 直调底层：老版（Java）用 `java -classpath ...\sdkmanager-classpath.jar com.android.sdklib.tool.sdkmanager.SdkManagerCli`；**新版（build 16111833+）入口不同，见 A13** |
 | A7 | `javac` 编译报首字符非法 / 许可哈希校验失败 | `-Encoding UTF8` **写了 BOM** | 一律用 `[System.IO.File]::WriteAllText($p,$c,(New-Object System.Text.UTF8Encoding($false)))` |
 | A8 | 构建因空间不足失败 | Gradle 默认缓存在 C 盘 `.gradle`（数 GB） | 设 `GRADLE_USER_HOME` 到空间充足的盘 |
 | A9 | `emulator-check accel` 找不到 HAXM | Intel 11 代后已废弃 HAXM | 用 **WHPX**；`accel: 0` 即表示就绪 |
 | A10 | 找不到可用系统镜像 | 只装了 platforms 没装 system-image | `sdkmanager "system-images;android-33;google_apis;x86_64"` |
 | A11 | `cmd /c` / `[Diagnostics.Process]::Start` 被拦截 | 受限执行策略 | 用原生 PowerShell 调 `.bat`，或直接调 `java` |
 | A12 | `FATAL \| Not enough space to create userdata partition. Available: 2240.75 MB ..., need 7372.80 MB` | **AVD 数据分区默认 ~7GB**，小盘上建不出来；`-partition-size` 合法上限 **2047MB**，绕不过 | 把 AVD **挪到大容量盘**：整目录拷贝 `<名>.avd` + `<名>.ini`，改 `.ini` 里的 `path=` 与 `config.ini` 里的绝对路径，启动时 `ANDROID_AVD_HOME` 指向新目录 |
+| A13 | `Package xxx not found.` 连发 8 条（`platforms;android-35` 等多段包全装不上） | 新版 cmdline-tools 的 `sdkmanager.bat` 是壳：把分号包名**拆成空格**转交新 Android CLI，而新 CLI 只认**斜杠路径** | 绕过 `.bat` 直调 `cmdline-tools\latest\bin\android.exe`，包名写 `platforms/android-35` / `system-images/android-33/google_apis/x86_64`（见 [01](01-environment-setup.md) §6.2）；**"not found" 时退出码仍为 0，须读输出文本** |
 
 ---
 
@@ -138,6 +139,7 @@
 |---|---|
 | `mmap failed` / 内存 / 提交内存 | [01](01-environment-setup.md) §5.3、[02](02-build-workflow.md) §3 |
 | `sdkmanager` / 许可 / 代理 / BOM | [01](01-environment-setup.md) |
+| `Package xxx not found` / 新 Android CLI / 斜杠包名 | 本表 A13、[01](01-environment-setup.md) §6.2 |
 | 磁盘空间 / 缓存清理 / `modules-2` | [01](01-environment-setup.md) §5.2 |
 | 中文路径 / junction / 构建慢 / `--continue` | [02](02-build-workflow.md) |
 | `find` 联接返回空 / 重复计数 | [02](02-build-workflow.md) §1、本表 B11–B12 |
